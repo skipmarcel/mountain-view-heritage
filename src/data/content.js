@@ -28,6 +28,7 @@ export const banners = {
   shop: { img: P + 'food-05.jpg', pos: 'center 50%', kicker: 'Hats & stickers', title: 'Shop' },
   'events/workshop/pay': { img: P + 'kitchen-09.jpg', pos: 'center 50%', kicker: 'Life-to-Table Workshop', title: 'Workshop payment' },
   membership: { img: P + 'farm-pig-05.jpg', pos: 'center 40%', kicker: 'Mountain View Heritage', title: 'Farm Club' },
+  'calendar/register': { img: P + 'kitchen-12.jpg', pos: 'center 45%', kicker: 'Outside the PCC program', title: 'Register for a class' },
   'events/pay': { img: P + 'food-03.jpg', pos: 'center 50%', kicker: 'Private events', title: 'Pay for an event' },
   thanks: { img: P + 'mt-hood-trees.jpg', pos: 'center 40%', kicker: 'Payment received', title: 'Thank you' },
   contact: { img: P + 'mt-hood.jpg', pos: 'center 15%', kicker: 'Questions, groups, visits', title: 'Contact', height: '88vh' },

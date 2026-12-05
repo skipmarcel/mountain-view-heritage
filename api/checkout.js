@@ -4,7 +4,8 @@
 // Prices always come from src/data/shop.js, never from the browser.
 
 import Stripe from 'stripe';
-import { MERCH, MAX_PER_ITEM, SHIPPING, PICKUP_ADDRESS, EVENT, WORKSHOP, MEMBERSHIP, money, workshopPrice, workshopCashDue } from '../src/data/shop.js';
+import { createRequire } from 'module';
+import { MERCH, MAX_PER_ITEM, SHIPPING, PICKUP_ADDRESS, EVENT, WORKSHOP, MEMBERSHIP, CLASS, CLASSES, classPrice, money, workshopPrice, workshopCashDue } from '../src/data/shop.js';
 import { VERSION, FIELDS, membershipTerm, signatureMatches } from '../src/data/membership.js';
 import { workshop } from '../src/data/content.js';
 
@@ -70,6 +71,42 @@ function workshopSession({ days, payment }) {
   };
 }
 
+const pcc = createRequire(import.meta.url)('../src/data/pcc-classes.json');
+const todayPacific = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+
+// Private class registration outside PCC. The visitor picks a class, and a date from its upcoming
+// sessions on the Class Calendar when there are any (otherwise Nick arranges the date with them).
+function classSession({ classId, crn, people }) {
+  const c = CLASSES.find((x) => x.id === classId);
+  if (!c) throw new Error('Please choose a class.');
+  const count = parseInt(people, 10);
+  if (!(count >= 1 && count <= CLASS.maxPeople)) throw new Error(`You can register 1 to ${CLASS.maxPeople} people.`);
+  let session = null;
+  if (crn) {
+    session = pcc.sessions.find((s) => s.crn === String(crn) && s.date >= todayPacific() && c.match && s.title.includes(c.match));
+    if (!session) throw new Error('That date is no longer available. Please choose another.');
+  }
+  const when = session
+    ? `${new Date(`${session.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, ${session.time}`
+    : 'Date to be arranged with Nick';
+
+  return {
+    line_items: [{
+      quantity: 1,
+      price_data: {
+        currency: 'usd',
+        unit_amount: classPrice(c.id, count),
+        product_data: { name: `${c.title}: ${count} ${count === 1 ? 'person' : 'people'}`, description: `${when}. At the farm in Oregon City.` },
+      },
+    }],
+    phone_number_collection: { enabled: true },
+    metadata: {
+      order_type: 'class', class: c.title, people: String(count),
+      date: session ? session.date : 'to be arranged', time: session ? session.time : '', pcc_crn: session ? session.crn : '',
+    },
+  };
+}
+
 // Farm Club membership: a yearly subscription. The signed agreement details go into Stripe's
 // metadata, so each member's payment record also shows what they signed and when.
 function membershipSession({ member = {}, signature, agreed }) {
@@ -120,6 +157,7 @@ export default async function handler(req, res) {
     params = body.type === 'event' ? eventSession(body)
       : body.type === 'workshop' ? workshopSession(body)
       : body.type === 'membership' ? membershipSession(body)
+      : body.type === 'class' ? classSession(body)
       : merchSession(body, origin);
   } catch (err) {
     return res.status(400).json({ error: err.message });
@@ -130,7 +168,7 @@ export default async function handler(req, res) {
     const session = await stripe.checkout.sessions.create({
       ui_mode: 'embedded_page',
       mode: 'payment', // membershipSession overrides this with 'subscription'
-      return_url: `${origin}/thanks?type=${['event', 'workshop', 'membership'].includes(body.type) ? body.type : 'merch'}${params.metadata.cash_due ? `&due=${encodeURIComponent(params.metadata.cash_due)}` : ''}`,
+      return_url: `${origin}/thanks?type=${['event', 'workshop', 'membership', 'class'].includes(body.type) ? body.type : 'merch'}${params.metadata.cash_due ? `&due=${encodeURIComponent(params.metadata.cash_due)}` : ''}`,
       ...params,
     });
     res.status(200).json({ clientSecret: session.client_secret });
