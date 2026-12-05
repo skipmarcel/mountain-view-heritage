@@ -4,10 +4,10 @@
 // Prices always come from src/data/shop.js, never from the browser.
 
 import Stripe from 'stripe';
-import { createRequire } from 'module';
 import { MERCH, MAX_PER_ITEM, SHIPPING, PICKUP_ADDRESS, EVENT, WORKSHOP, MEMBERSHIP, CLASS, CLASSES, classPrice, money, workshopPrice, workshopCashDue } from '../src/data/shop.js';
 import { VERSION, FIELDS, membershipTerm, signatureMatches } from '../src/data/membership.js';
 import { workshop } from '../src/data/content.js';
+import pcc from '../src/data/pcc-classes.json' with { type: 'json' };
 
 function merchSession({ items = {}, delivery }, origin) {
   const line_items = MERCH.map((p) => ({ p, qty: Math.min(MAX_PER_ITEM, Math.max(0, parseInt(items[p.id], 10) || 0)) }))
@@ -71,7 +71,6 @@ function workshopSession({ days, payment }) {
   };
 }
 
-const pcc = createRequire(import.meta.url)('../src/data/pcc-classes.json');
 const todayPacific = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
 // Private class registration outside PCC. The visitor picks a class, and a date from its upcoming
