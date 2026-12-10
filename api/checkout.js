@@ -25,7 +25,8 @@ function merchSession({ items = {}, delivery }, origin) {
       }
     : { custom_text: { submit: { message: `Pick up at the farm: ${PICKUP_ADDRESS}` } } };
 
-  return { line_items, ...shipping, metadata: { order_type: 'merch', delivery: delivery === 'ship' ? 'ship' : 'pickup' } };
+  const summary = `Shop order (${delivery === 'ship' ? 'ship' : 'farm pickup'}): ${line_items.map((i) => `${i.quantity} × ${i.price_data.product_data.name}`).join(', ')}`;
+  return { summary, line_items, ...shipping, metadata: { order_type: 'merch', delivery: delivery === 'ship' ? 'ship' : 'pickup' } };
 }
 
 function eventSession({ guests, eventDate }) {
@@ -34,6 +35,7 @@ function eventSession({ guests, eventDate }) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(eventDate || '') ? eventDate : '';
 
   return {
+    summary: `Private event: ${count} guests${date ? `, ${date}` : ''}`,
     line_items: [{
       quantity: count,
       price_data: { currency: 'usd', unit_amount: EVENT.pricePerPerson, product_data: { name: 'Private event (per person)', ...(date && { description: `Event date: ${date}` }) } },
@@ -55,6 +57,7 @@ function workshopSession({ days, payment }) {
   const due = workshopCashDue(picked.length, total);
 
   return {
+    summary: `${workshop.title}: ${howMany} (${picked.map((d) => d.label).join(', ')}), ${cash ? `non-refundable deposit, ${money(due)} cash due` : 'paid in full'}`,
     line_items: [{
       quantity: 1,
       price_data: {
@@ -90,6 +93,7 @@ function classSession({ classId, crn, people }) {
     : 'Date to be arranged with Nick';
 
   return {
+    summary: `Class: ${c.title}, ${count} ${count === 1 ? 'person' : 'people'}. ${when}`,
     line_items: [{
       quantity: 1,
       price_data: {
@@ -141,7 +145,7 @@ function membershipSession({ member = {}, signature, agreed }) {
     }],
     custom_text: { submit: { message: `Your membership renews every year at ${money(MEMBERSHIP.annualFee)} until you cancel. To cancel, email Nick before your renewal date.` } },
     metadata: record,
-    subscription_data: { metadata: record },
+    subscription_data: { description: `Farm Club membership: ${m.name}`, metadata: record },
   };
 }
 
@@ -163,12 +167,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    // summary is the payment's description in Stripe (Transactions list and receipts). The
+    // metadata is copied onto the payment too, so its page in the dashboard shows the details.
+    const { summary, ...sessionParams } = params;
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
     const session = await stripe.checkout.sessions.create({
       ui_mode: 'embedded_page',
       mode: 'payment', // membershipSession overrides this with 'subscription'
       return_url: `${origin}/thanks?type=${['event', 'workshop', 'membership', 'class'].includes(body.type) ? body.type : 'merch'}${params.metadata.cash_due ? `&due=${encodeURIComponent(params.metadata.cash_due)}` : ''}`,
-      ...params,
+      ...sessionParams,
+      ...(summary && { payment_intent_data: { description: summary.slice(0, 1000), metadata: params.metadata } }),
     });
     res.status(200).json({ clientSecret: session.client_secret });
   } catch (err) {
