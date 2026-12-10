@@ -26,8 +26,8 @@ export default function ClassRegister() {
   const [people, setPeople] = useState('1');
   // People already signed up per date. Until it loads (or if it can't), every date shows as open;
   // api/checkout.js checks again before taking payment.
-  const [signups, setSignups] = useState({});
-  const spotsLeft = (id) => Math.max(0, CLASS.maxPeople - (signups[id] || 0));
+  const [signups, setSignups] = useState(null);
+  const spotsLeft = (id) => Math.max(0, CLASS.maxPeople - (signups?.[id] || 0));
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const handleError = useCallback((msg) => { setError(msg); setOrder(null); }, []);
@@ -64,15 +64,14 @@ export default function ClassRegister() {
             {dates.map((s) => <option key={s.crn} value={s.crn} disabled={!spotsLeft(s.crn)}>{label(s)}{spotsLeft(s.crn) ? '' : ' · CLASS IS FULL'}</option>)}
             <option value="">{dates.length ? 'Another date: Nick will be in touch' : 'Nick will be in touch to set a date'}</option>
           </select>
-          {full ? (
+          {full && (
             <strong role="status" style={{ fontSize: 20, color: 'var(--color-accent-700)' }}>CLASS IS FULL. Please choose another date.</strong>
-          ) : left < CLASS.maxPeople && (
-            <span role="status" style={{ fontSize: 14 }}>{left} {left === 1 ? 'spot' : 'spots'} left</span>
           )}
         </div>
         <div className="field">
           <label htmlFor="class-people">Number of people</label>
           <input id="class-people" className="input" type="number" inputMode="numeric" min={1} max={left} disabled={full} value={people} onChange={(e) => setPeople(e.target.value)} />
+          {signups && crn && !full && <strong role="status" style={{ fontSize: 16 }}>{left} {left === 1 ? 'spot' : 'spots'} left on this date</strong>}
           {!valid && !full && <span style={{ fontSize: 14, color: 'var(--color-accent-700)' }}>{left === 1 ? 'Only 1 spot is left on this date.' : `Enter 1 to ${left} people.`}</span>}
         </div>
 
