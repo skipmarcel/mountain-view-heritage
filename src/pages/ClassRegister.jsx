@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GUTTER, btnRadius } from '../config.js';
 import pcc from '../data/pcc-classes.json';
@@ -24,12 +24,23 @@ export default function ClassRegister() {
     setCrn((c.match && pcc.sessions.find((s) => s.date >= today && s.title.includes(c.match))?.crn) || '');
   };
   const [people, setPeople] = useState('1');
+  // People already signed up per date. Until it loads (or if it can't), every date shows as open;
+  // api/checkout.js checks again before taking payment.
+  const [signups, setSignups] = useState({});
+  const spotsLeft = (id) => Math.max(0, CLASS.maxPeople - (signups[id] || 0));
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const handleError = useCallback((msg) => { setError(msg); setOrder(null); }, []);
 
   const count = parseInt(people, 10) || 0;
-  const valid = count >= 1 && count <= CLASS.maxPeople;
+  const left = crn ? spotsLeft(crn) : CLASS.maxPeople;
+  const full = left === 0;
+  const valid = count >= 1 && count <= left;
+
+  useEffect(() => {
+    if (order) return; // refreshes when they come back from the payment step
+    fetch('/api/class-spots').then((r) => (r.ok ? r.json() : null)).then((d) => d?.signups && setSignups(d.signups)).catch(() => {});
+  }, [order]);
 
   if (order) {
     return <CheckoutPanel order={order} backLabel="Back" onBack={() => setOrder(null)} onError={handleError} />;
@@ -50,20 +61,25 @@ export default function ClassRegister() {
         <div className="field">
           <label htmlFor="class-date">Date</label>
           <select id="class-date" className="input" value={crn} onChange={(e) => setCrn(e.target.value)}>
-            {dates.map((s) => <option key={s.crn} value={s.crn}>{label(s)}</option>)}
+            {dates.map((s) => <option key={s.crn} value={s.crn} disabled={!spotsLeft(s.crn)}>{label(s)}{spotsLeft(s.crn) ? '' : ' · CLASS IS FULL'}</option>)}
             <option value="">{dates.length ? 'Another date: Nick will be in touch' : 'Nick will be in touch to set a date'}</option>
           </select>
+          {full ? (
+            <strong role="status" style={{ fontSize: 20, color: 'var(--color-accent-700)' }}>CLASS IS FULL. Please choose another date.</strong>
+          ) : left < CLASS.maxPeople && (
+            <span role="status" style={{ fontSize: 14 }}>{left} {left === 1 ? 'spot' : 'spots'} left</span>
+          )}
         </div>
         <div className="field">
           <label htmlFor="class-people">Number of people</label>
-          <input id="class-people" className="input" type="number" inputMode="numeric" min={1} max={CLASS.maxPeople} value={people} onChange={(e) => setPeople(e.target.value)} />
-          {!valid && <span style={{ fontSize: 14, color: 'var(--color-accent-700)' }}>Enter 1 to {CLASS.maxPeople} people.</span>}
+          <input id="class-people" className="input" type="number" inputMode="numeric" min={1} max={left} disabled={full} value={people} onChange={(e) => setPeople(e.target.value)} />
+          {!valid && !full && <span style={{ fontSize: 14, color: 'var(--color-accent-700)' }}>{left === 1 ? 'Only 1 spot is left on this date.' : `Enter 1 to ${left} people.`}</span>}
         </div>
 
         <div style={{ borderTop: '2px solid var(--color-text)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 16 }}>
           <span>{chosen.title}: {valid ? `${count} ${count === 1 ? 'person' : 'people'}` : '–'}</span>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 20 }}><span>Total</span><span>{valid ? money(classPrice(classId, count)) : '–'}</span></div>
-          <span style={{ fontSize: 14 }}>Includes card processing. Each class has room for {CLASS.maxPeople}. If yours fills up before you register, Nick will be in touch.</span>
+          <span style={{ fontSize: 14 }}>Includes card processing. Each class has room for {CLASS.maxPeople}.</span>
         </div>
 
         <button className="btn btn-primary btn-arrow" disabled={!valid || !paymentsReady} onClick={() => { setError(''); setOrder({ type: 'class', classId, crn, people: count }); }} style={{ borderRadius: btnRadius, minWidth: 220, alignSelf: 'flex-start' }}>

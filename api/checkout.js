@@ -7,6 +7,7 @@ import Stripe from 'stripe';
 import { MERCH, MAX_PER_ITEM, SHIPPING, PICKUP_ADDRESS, EVENT, WORKSHOP, MEMBERSHIP, CLASS, CLASSES, classPrice, money, workshopPrice, workshopCashDue } from '../src/data/shop.js';
 import { VERSION, FIELDS, membershipTerm, signatureMatches } from '../src/data/membership.js';
 import { workshop } from '../src/data/content.js';
+import { classSignups } from './_class-spots.js';
 import pcc from '../src/data/pcc-classes.json' with { type: 'json' };
 
 function merchSession({ items = {}, delivery }, origin) {
@@ -171,6 +172,11 @@ export default async function handler(req, res) {
     // metadata is copied onto the payment too, so its page in the dashboard shows the details.
     const { summary, ...sessionParams } = params;
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    if (body.type === 'class' && params.metadata.pcc_crn) {
+      const left = CLASS.maxPeople - ((await classSignups(stripe))[params.metadata.pcc_crn] || 0);
+      if (left <= 0) return res.status(409).json({ error: 'CLASS IS FULL. Please choose another date.' });
+      if (Number(params.metadata.people) > left) return res.status(409).json({ error: `Only ${left} ${left === 1 ? 'spot is' : 'spots are'} left on that date.` });
+    }
     const session = await stripe.checkout.sessions.create({
       ui_mode: 'embedded_page',
       mode: 'payment', // membershipSession overrides this with 'subscription'
