@@ -4,7 +4,7 @@ import { workshop as w } from '../data/content.js';
 
 // Paths stay on this site; full URLs open in a new tab. Set the link in content.js.
 function AvailabilityLink() {
-  const label = <><span>Check availability</span><span>→</span></>;
+  const label = <><span>{w.buttonLabel || 'Check availability'}</span><span>→</span></>;
   return w.availabilityUrl.startsWith('/')
     ? <Link className="workshop-btn" to={w.availabilityUrl}>{label}</Link>
     : <a className="workshop-btn" href={w.availabilityUrl} target="_blank" rel="noopener noreferrer">{label}</a>;

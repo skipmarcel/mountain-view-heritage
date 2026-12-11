@@ -71,7 +71,8 @@ export const reviews = [];
 export const workshop = {
   // Where the "Check availability" button goes. Use a full https:// link for another
   // site (opens in a new tab) or a path like /contact for a page on this site.
-  availabilityUrl: '/events/workshop',
+  availabilityUrl: '/events/workshop/pay',
+  buttonLabel: 'Register now',
   inquiryMessage: 'I’m interested in the Life-to-Table workshop!', // pre-filled on that form
   photo: '/assets/workshop/flyer-kitchen.jpg',
   photoAlt: 'Workshop participants butchering at a long wooden kitchen table',

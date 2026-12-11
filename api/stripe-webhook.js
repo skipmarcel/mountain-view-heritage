@@ -38,7 +38,7 @@ function details(m, session) {
   if (m.order_type === 'workshop') {
     const labels = (m.days || '').split(', ');
     const days = workshop.days.filter((d) => labels.includes(d.label)).map((d) => `${d.label} (${d.date}): ${d.title}`).join('; ');
-    return { about: m.days, fields: { 'Workshop': workshop.title, 'Days': days, 'Workshop dates': workshop.dates, 'Payment type': m.payment === 'cash deposit' ? 'Non-refundable deposit' : 'Paid in full by card', 'Cash still due': m.cash_due } };
+    return { about: `${m.people || 1} ${m.people > 1 ? 'people' : 'person'}, ${m.days}`, fields: { 'Workshop': workshop.title, 'Number of people': m.people || '1', 'Days': days, 'Workshop dates': workshop.dates, 'Payment type': m.payment === 'cash deposit' ? 'Non-refundable deposit' : 'Paid in full by card', 'Cash still due': m.cash_due } };
   }
   if (m.order_type === 'membership') {
     return { about: 'new member', fields: { 'Membership': 'New Farm Club member (renews yearly)', 'Membership term': m.term, 'Household members': m.household, 'Address': [m.address, m.city, `${m.state} ${m.zip}`].join(', '), 'Agreement signed by': m.signed_name } };

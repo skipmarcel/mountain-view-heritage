@@ -7,7 +7,7 @@ import Stripe from 'stripe';
 import { MERCH, MAX_PER_ITEM, SHIPPING, PICKUP_ADDRESS, EVENT, WORKSHOP, MEMBERSHIP, CLASS, CLASSES, classPrice, money, workshopPrice, workshopCashDue } from '../src/data/shop.js';
 import { VERSION, FIELDS, membershipTerm, signatureMatches } from '../src/data/membership.js';
 import { workshop } from '../src/data/content.js';
-import { classSignups } from './_class-spots.js';
+import { signups } from './_signups.js';
 import pcc from '../src/data/pcc-classes.json' with { type: 'json' };
 
 function merchSession({ items = {}, delivery }, origin) {
@@ -47,31 +47,34 @@ function eventSession({ guests, eventDate }) {
 }
 
 // payment: 'card' pays in full now; 'cash' pays a non-refundable deposit now and the rest in cash on the day.
-function workshopSession({ days, payment }) {
+function workshopSession({ days, payment, people }) {
   const chosen = Array.isArray(days) ? days : [];
   const picked = workshop.days.filter((d) => chosen.includes(d.label));
   if (!picked.length) throw new Error('Please choose at least one day.');
+  const guests = parseInt(people, 10);
+  if (!(guests >= 1 && guests <= WORKSHOP.maxGuests)) throw new Error(`You can register 1 to ${WORKSHOP.maxGuests} people.`);
+  const who = `${guests} ${guests === 1 ? 'person' : 'people'}`;
   const total = workshop.days.length;
   const cash = payment === 'cash';
   const howMany = picked.length === total ? 'all three days' : picked.length === 1 ? '1 day' : `${picked.length} days`;
   const dayList = `${workshop.dates}. ${picked.map((d) => `${d.label}: ${d.title}`).join(', ')}`;
-  const due = workshopCashDue(picked.length, total);
+  const due = workshopCashDue(picked.length, total) * guests;
 
   return {
-    summary: `${workshop.title}: ${howMany} (${picked.map((d) => d.label).join(', ')}), ${cash ? `non-refundable deposit, ${money(due)} cash due` : 'paid in full'}`,
+    summary: `${workshop.title}: ${who}, ${howMany} (${picked.map((d) => d.label).join(', ')}), ${cash ? `non-refundable deposit, ${money(due)} cash due` : 'paid in full'}`,
     line_items: [{
-      quantity: 1,
+      quantity: guests,
       price_data: {
         currency: 'usd',
         unit_amount: cash ? WORKSHOP.deposit : workshopPrice(picked.length, total),
         product_data: cash
-          ? { name: `${workshop.title}: non-refundable deposit (${howMany})`, description: `${dayList}. Balance of ${money(due)} due in cash on your first day.` }
-          : { name: `${workshop.title}: ${howMany}`, description: dayList },
+          ? { name: `${workshop.title}: non-refundable deposit per person (${howMany})`, description: `${dayList}. Balance of ${money(due)} due in cash on your first day.` }
+          : { name: `${workshop.title}: ${howMany} (per person)`, description: dayList },
       },
     }],
     phone_number_collection: { enabled: true },
     ...(cash && { custom_text: { submit: { message: `This deposit is non-refundable. Bring the balance of ${money(due)} in cash on your first day.` } } }),
-    metadata: { order_type: 'workshop', payment: cash ? 'cash deposit' : 'card', days: picked.map((d) => d.label).join(', '), ...(cash && { cash_due: money(due) }) },
+    metadata: { order_type: 'workshop', people: String(guests), payment: cash ? 'cash deposit' : 'card', days: picked.map((d) => d.label).join(', '), ...(cash && { cash_due: money(due) }) },
   };
 }
 
@@ -173,9 +176,17 @@ export default async function handler(req, res) {
     const { summary, ...sessionParams } = params;
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
     if (body.type === 'class' && params.metadata.pcc_crn) {
-      const left = CLASS.maxPeople - ((await classSignups(stripe))[params.metadata.pcc_crn] || 0);
+      const left = CLASS.maxPeople - ((await signups(stripe)).classes[params.metadata.pcc_crn] || 0);
       if (left <= 0) return res.status(409).json({ error: 'CLASS IS FULL. Please choose another date.' });
       if (Number(params.metadata.people) > left) return res.status(409).json({ error: `Only ${left} ${left === 1 ? 'spot is' : 'spots are'} left on that date.` });
+    }
+    if (body.type === 'workshop') {
+      const taken = (await signups(stripe)).workshop;
+      for (const day of params.metadata.days.split(', ')) {
+        const left = WORKSHOP.maxGuests - (taken[day] || 0);
+        if (left <= 0) return res.status(409).json({ error: `${day} is full. Please choose other days.` });
+        if (Number(params.metadata.people) > left) return res.status(409).json({ error: `Only ${left} ${left === 1 ? 'spot is' : 'spots are'} left on ${day}.` });
+      }
     }
     const session = await stripe.checkout.sessions.create({
       ui_mode: 'embedded_page',

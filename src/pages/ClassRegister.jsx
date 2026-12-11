@@ -39,7 +39,7 @@ export default function ClassRegister() {
 
   useEffect(() => {
     if (order) return; // refreshes when they come back from the payment step
-    fetch('/api/class-spots').then((r) => (r.ok ? r.json() : null)).then((d) => d?.signups && setSignups(d.signups)).catch(() => {});
+    fetch('/api/spots').then((r) => (r.ok ? r.json() : null)).then((d) => d?.classes && setSignups(d.classes)).catch(() => {});
   }, [order]);
 
   if (order) {
